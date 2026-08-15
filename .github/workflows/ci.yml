@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Build and verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+        working-directory: server
+
+      - name: Install client dependencies
+        run: npm ci
+        working-directory: client
+
+      - name: Build the SPA
+        run: npm run build
+        working-directory: client
+
+      - name: Seed the database
+        run: npm run seed
+        working-directory: server
+
+      - name: Generate placeholder artwork
+        run: node scripts/generate-placeholders.js
+        working-directory: server
+
+      - name: Start the API
+        run: |
+          node src/index.js &
+          echo $! > /tmp/api.pid
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:4000/api/health >/dev/null && exit 0
+            sleep 1
+          done
+          echo "API failed to become healthy"; exit 1
+        working-directory: server
+
+      - name: Run the end-to-end suite
+        run: npm run test:e2e
+        working-directory: server
+
+      - name: Stop the API
+        if: always()
+        run: kill "$(cat /tmp/api.pid)" || true
+
+      # Catches the mistake that actually bites in production: deploying with a
+      # placeholder or missing JWT_SECRET, which would let anyone forge an admin
+      # session. The server must refuse to boot.
+      - name: Verify graceful shutdown
+        run: npm run test:shutdown
+        working-directory: server
+
+      - name: Verify production config guard
+        working-directory: server
+        run: |
+          if NODE_ENV=production JWT_SECRET=dev-only-secret-change-me node src/index.js 2>/dev/null; then
+            echo "Server booted in production with a placeholder secret"; exit 1
+          fi
+          echo "Confirmed: server refuses to start with a weak JWT_SECRET"
+
+  docker:
+    name: Build container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: texasarng:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Boot the container and check health
+        run: |
+          docker run -d --name texasarng \
+            -e JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n')" \
+            -p 8080:8080 texasarng:ci
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:8080/api/health >/dev/null; then
+              echo "Container is healthy"
+              curl -fsS http://localhost:8080/ | grep -q "TexasARNG" && echo "SPA is being served"
+              docker rm -f texasarng
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Container failed to become healthy"; docker logs texasarng; exit 1
