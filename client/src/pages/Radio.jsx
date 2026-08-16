@@ -430,8 +430,14 @@ export default function Radio() {
         <div className="card__head" style={{ display: 'block' }}>
           <h2>Radio</h2>
           <p>
-            Join as many nets as you need. Click push-to-talk to key up (or hold {keyLabel(pttKey)} for your primary
-            channel / a number key 1–9 for a specific one) — click again to release, even from another tab.
+            Join as many nets as you need. <strong>Click</strong> a channel's push-to-talk button to key up — it
+            keeps transmitting even after you switch tabs or minimize the browser, until you click it again to
+            release.
+          </p>
+          <p className="faint" style={{ margin: '4px 0 0' }}>
+            {keyLabel(pttKey)} (primary channel) and number keys 1–9 are hold-to-talk shortcuts for while this tab
+            is focused — browsers block keyboard input on unfocused or minimized tabs, so holding a key stops
+            working the moment you tab away. Click is the only method that keeps working in the background.
           </p>
           <div className="pttconfig">
             <span className="pttconfig__label">Push-to-talk key</span>
