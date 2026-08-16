@@ -42,7 +42,36 @@ const login = async (username, password) => {
   ok(!!admin.token, 'admin logs in');
   ok(admin.user.permissions.includes('assign_badges'), 'admin has assign_badges');
 
-  const member = await login('rnguyen', 'Change!2345');
+  // No fake roster is seeded any more — the suite provisions its own Member
+  // test account through the real admin-creates-a-profile flow, the same way
+  // it reuses a fixed-name test badge below. Idempotent across repeated runs.
+  const MEMBER_USERNAME = 'e2e-test-member';
+  const MEMBER_PASSWORD = 'E2eTest!2345';
+  const roles = (await api('GET', '/api/admin/roles', { token: admin.token })).body.roles;
+  const memberRoleId = roles.find((r) => r.name === 'Member')?.id;
+  const createMember = await api('POST', '/api/users', {
+    token: admin.token,
+    body: {
+      username: MEMBER_USERNAME, email: 'e2e-test-member@texasarng.local', name: 'E2E Test Member',
+      password: MEMBER_PASSWORD, rank: 'PVT', callsign: 'TEST-1', position: 'Test Rifleman',
+      role_id: memberRoleId,
+    },
+  });
+  if (createMember.status !== 201 && createMember.status !== 409) {
+    throw new Error(`could not create test member: ${JSON.stringify(createMember.body)}`);
+  }
+  ok(createMember.status === 201 || createMember.status === 409, 'admin can create a personnel profile');
+
+  // The account may have been archived through the app's own Users → Remove
+  // access flow (e.g. someone trying the archive feature by hand) — reactivate
+  // it so the suite doesn't depend on nobody having touched it since last run.
+  const archivedLookup = await api('GET', `/api/users?archived=1&q=${encodeURIComponent(MEMBER_USERNAME)}`, { token: admin.token });
+  const archivedMember = archivedLookup.body?.users?.find((u) => u.username === MEMBER_USERNAME);
+  if (archivedMember) {
+    await api('PATCH', `/api/users/${archivedMember.id}`, { token: admin.token, body: { active: 1 } });
+  }
+
+  const member = await login(MEMBER_USERNAME, MEMBER_PASSWORD);
   ok(!member.user.permissions.includes('assign_badges'), 'member lacks assign_badges');
 
   const noAuth = await api('GET', '/api/units');

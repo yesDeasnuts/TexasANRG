@@ -4,6 +4,9 @@ A dark, professional personnel-administration application for the Texas Army Nat
 roleplay platform. Units, badges, awards and assignments are **real database entities** — the
 admin panel is the only thing anyone needs to touch to add more.
 
+Also includes: Google sign-in alongside password login, a Sonoran-CAD-style dispatch board (unit
+status board + active calls), and a real-time radio system with WebRTC push-to-talk voice.
+
 ```
 texasarng/
 ├── server/          Express + SQLite REST API (RBAC, audit log, image uploads)
@@ -35,16 +38,17 @@ npm run build            # builds the SPA into client/dist
 npm start                # Express serves the API *and* the built SPA on :4000
 ```
 
-### Seeded accounts
+### Seeded account
+
+Only one bootstrap administrator is seeded — no fake roster of demo soldiers. Everyone else is
+added for real by an admin, via Users → Add User (or self-registers with Google, landing as a
+plain Member with no unit until an admin assigns one).
 
 | Login      | Password       | Role          |
 |------------|----------------|---------------|
 | `jdavis`   | `Admin!2345`   | Administrator |
-| `mreyes`   | `Change!2345`  | Officer       |
-| `tkline`   | `Change!2345`  | Personnel NCO |
-| `rnguyen`  | `Change!2345`  | Member        |
 
-Change these before going anywhere near production, and set `JWT_SECRET`.
+Change this before going anywhere near production, and set `JWT_SECRET`.
 
 ### Environment
 
@@ -59,6 +63,22 @@ Copy `server/.env.example` to `server/.env`:
 | `UPLOAD_DIR`        | `server/uploads`       | Where badge/award/unit images land    |
 | `MAX_UPLOAD_BYTES`  | `2097152` (2 MB)       | Upload size limit                     |
 | `CORS_ORIGIN`       | reflect request origin | Lock down in production               |
+| `GOOGLE_CLIENT_ID`  | unset                  | Enables "Sign in with Google". Also set `VITE_GOOGLE_CLIENT_ID` (same value) in `client/.env` — without both, the Google button is simply hidden and password login still works. |
+| `TURN_SERVER_URL` / `_USERNAME` / `_CREDENTIAL` | unset | Radio push-to-talk uses public STUN only by default (works for most direct connections, no relay for strict NATs). Set these to add a TURN relay. |
+
+### Google sign-in, radio and CAD
+
+- **Google sign-in** — `POST /api/auth/google` verifies the Google ID token server-side and either links it to
+  an existing account (matching verified email) or self-registers a new `Member` with no unit (an admin assigns
+  rank/unit/callsign afterward, same as any other roster addition). Create credentials at
+  [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials).
+- **Radio** (`/radio`) — channels are seeded `radio_channels` rows. Joining opens a WebSocket
+  (`server/src/lib/realtime.js`) for presence and WebRTC signaling; push-to-talk (button or hold Space) unmutes
+  the mic and transmits peer-to-peer audio to everyone else on the channel.
+- **CAD / MDT** (`/cad`) — a Sonoran-CAD-style board: a unit status board (10-8/10-6/10-7/10-11/10-23/10-97/10-100,
+  self-service) and an active-calls board (`cad_calls`/`cad_call_units`) with live updates over the same WebSocket
+  layer. Creating/closing calls and assigning other units needs `manage_cad`; anyone with `view_cad` can self-attach
+  and update their own status.
 
 ## Data model
 

@@ -31,6 +31,16 @@ const PALETTE = {
   unitLogo:      { base: '#1c3a5e', accent: '#7dd3fc', ring: '#0f2440' },
 };
 
+/** Units cycle through a varied palette so the roster grid reads as distinct, not uniform. */
+const UNIT_PALETTES = [
+  { base: '#1c3a5e', accent: '#7dd3fc', ring: '#0f2440' }, // blue
+  { base: '#4c1d6b', accent: '#c4b5fd', ring: '#2a0f3d' }, // purple
+  { base: '#0f5f5a', accent: '#5eead4', ring: '#0a3b38' }, // teal
+  { base: '#7a5f14', accent: '#fbbf24', ring: '#443409' }, // gold
+  { base: '#155e3f', accent: '#4ade80', ring: '#0c3324' }, // green
+  { base: '#7c2d12', accent: '#fb923c', ring: '#431708' }, // orange
+];
+
 const initials = (name) =>
   name
     .replace(/[^A-Za-z0-9 ]/g, ' ')
@@ -107,8 +117,8 @@ for (const b of db.prepare('SELECT * FROM badges').all()) {
 for (const a of db.prepare('SELECT * FROM awards').all()) {
   if (write(a.icon_url, awardSvg(initials(a.name), PALETTE[a.category] || PALETTE.decoration))) n++;
 }
-for (const u of db.prepare('SELECT * FROM units').all()) {
-  if (write(u.logo_url, unitSvg(u.abbreviation, PALETTE.unitLogo))) n++;
-}
+db.prepare('SELECT * FROM units ORDER BY id').all().forEach((u, i) => {
+  if (write(u.logo_url, unitSvg(u.abbreviation, UNIT_PALETTES[i % UNIT_PALETTES.length]))) n++;
+});
 
 console.log(`Wrote ${n} placeholder images into ${UPLOAD_DIR}`);

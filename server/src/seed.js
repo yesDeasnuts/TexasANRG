@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { pathToFileURL } from 'node:url';
 import { db } from './db.js';
 import { PERMISSIONS, ROLE_TEMPLATES } from './lib/permissions.js';
 
@@ -8,6 +9,38 @@ import { PERMISSIONS, ROLE_TEMPLATES } from './lib/permissions.js';
  * deactivate units / badges / awards through the admin panel at runtime and no
  * source change is required.
  * -------------------------------------------------------------------------*/
+
+// Real U.S. Army enlisted/warrant/officer rank structure, E1 through O8.
+// Separate from RBAC roles (Administrator/Officer/Personnel NCO/Member) —
+// this only controls what a soldier's rank can be, not their permissions.
+const RANKS = [
+  { abbreviation: 'OSUT', name: 'One Station Unit Training', tier: 'enlisted', pay_grade: '' },
+  { abbreviation: 'PVT', name: 'Private', tier: 'enlisted', pay_grade: 'E1' },
+  { abbreviation: 'PV2', name: 'Private Second Class', tier: 'enlisted', pay_grade: 'E2' },
+  { abbreviation: 'PFC', name: 'Private First Class', tier: 'enlisted', pay_grade: 'E3' },
+  { abbreviation: 'SPC', name: 'Specialist', tier: 'enlisted', pay_grade: 'E4' },
+  { abbreviation: 'CPL', name: 'Corporal', tier: 'enlisted', pay_grade: 'E4' },
+  { abbreviation: 'SGT', name: 'Sergeant', tier: 'enlisted', pay_grade: 'E5' },
+  { abbreviation: 'SSG', name: 'Staff Sergeant', tier: 'enlisted', pay_grade: 'E6' },
+  { abbreviation: 'SFC', name: 'Sergeant First Class', tier: 'enlisted', pay_grade: 'E7' },
+  { abbreviation: 'MSG', name: 'Master Sergeant', tier: 'enlisted', pay_grade: 'E8' },
+  { abbreviation: '1SG', name: 'First Sergeant', tier: 'enlisted', pay_grade: 'E8' },
+  { abbreviation: 'SGM', name: 'Sergeant Major', tier: 'enlisted', pay_grade: 'E9' },
+  { abbreviation: 'CSM', name: 'Command Sergeant Major', tier: 'enlisted', pay_grade: 'E9' },
+  { abbreviation: 'WO1', name: 'Warrant Officer 1', tier: 'warrant', pay_grade: 'W1' },
+  { abbreviation: 'CW2', name: 'Chief Warrant Officer 2', tier: 'warrant', pay_grade: 'W2' },
+  { abbreviation: 'CW3', name: 'Chief Warrant Officer 3', tier: 'warrant', pay_grade: 'W3' },
+  { abbreviation: 'CW4', name: 'Chief Warrant Officer 4', tier: 'warrant', pay_grade: 'W4' },
+  { abbreviation: 'CW5', name: 'Chief Warrant Officer 5', tier: 'warrant', pay_grade: 'W5' },
+  { abbreviation: '2LT', name: 'Second Lieutenant', tier: 'officer', pay_grade: 'O1' },
+  { abbreviation: '1LT', name: 'First Lieutenant', tier: 'officer', pay_grade: 'O2' },
+  { abbreviation: 'CPT', name: 'Captain', tier: 'officer', pay_grade: 'O3' },
+  { abbreviation: 'MAJ', name: 'Major', tier: 'officer', pay_grade: 'O4' },
+  { abbreviation: 'LTC', name: 'Lieutenant Colonel', tier: 'officer', pay_grade: 'O5' },
+  { abbreviation: 'COL', name: 'Colonel', tier: 'officer', pay_grade: 'O6' },
+  { abbreviation: 'BG', name: 'Brigadier General', tier: 'officer', pay_grade: 'O7' },
+  { abbreviation: 'MG', name: 'Major General', tier: 'officer', pay_grade: 'O8' },
+];
 
 const UNITS = [
   { name: '56th Infantry Brigade Combat Team', abbreviation: 'IBCT',
@@ -21,7 +54,17 @@ const UNITS = [
   { name: 'Company C, 1st Battalion, 19th Special Forces Group', abbreviation: 'SFGA',
     description: 'Special Forces company conducting unconventional warfare and special reconnaissance.' },
   { name: 'Directorate of Emergency Services', abbreviation: 'DES',
-    description: 'Installation emergency services — police, fire and emergency management.' },
+    description: 'Installation emergency services, comprised of Emergency Medical Services (EMS) and Fire & Rescue.' },
+];
+
+const RADIO_CHANNELS = [
+  { name: 'Command', description: 'Battalion and brigade command net.' },
+  { name: 'Dispatch', description: 'Primary dispatch and coordination channel.' },
+  { name: 'Tac 1', description: 'Tactical operations channel 1.' },
+  { name: 'Tac 2', description: 'Tactical operations channel 2.' },
+  { name: 'EMS', description: 'Emergency Medical Services net.' },
+  { name: 'Fire', description: 'Fire & Rescue net.' },
+  { name: 'Echo Test', description: 'Solo mic check — loops your own voice back to you. Use headphones.', is_echo: 1 },
 ];
 
 const BADGES = [
@@ -97,25 +140,12 @@ const AWARDS = [
   { name: 'Army Recruiter Ribbon', category: 'ribbon', description: 'Awarded to personnel on recruiting duty who meet qualifying criteria.' },
 ];
 
+// Only the bootstrap administrator is seeded — no fake roster. Every other
+// account is created for real, by an admin, via Users → Add User.
 const DEMO_USERS = [
   { username: 'jdavis', email: 'j.davis@texasarng.com', name: 'J. Davis', rank: 'SFC',
     callsign: 'REAPER-6', position: 'System Administrator', role: 'Administrator',
     unit: '56th Infantry Brigade Combat Team', password: 'Admin!2345' },
-  { username: 'mreyes', email: 'm.reyes@texasarng.com', name: 'M. Reyes', rank: 'CPT',
-    callsign: 'STEEL-6', position: 'Company Commander', role: 'Officer',
-    unit: '36th Combat Aviation Brigade', password: 'Change!2345' },
-  { username: 'tkline', email: 't.kline@texasarng.com', name: 'T. Kline', rank: 'SSG',
-    callsign: 'HAWK-3', position: 'Squad Leader', role: 'Personnel NCO',
-    unit: '136th Military Police Battalion', password: 'Change!2345' },
-  { username: 'awalters', email: 'a.walters@texasarng.com', name: 'A. Walters', rank: 'SGT',
-    callsign: 'VIPER-4', position: 'Team Leader', role: 'Member',
-    unit: 'Company C, 1st Battalion, 19th Special Forces Group', password: 'Change!2345' },
-  { username: 'rnguyen', email: 'r.nguyen@texasarng.com', name: 'R. Nguyen', rank: 'SPC',
-    callsign: 'ECHO-9', position: 'Rifleman', role: 'Member',
-    unit: '3rd Battalion, 54th Regiment (Training)', password: 'Change!2345' },
-  { username: 'lbrooks', email: 'l.brooks@texasarng.com', name: 'L. Brooks', rank: '1LT',
-    callsign: 'GUARDIAN-2', position: 'Watch Commander', role: 'Officer',
-    unit: 'Directorate of Emergency Services', password: 'Change!2345' },
 ];
 
 /* --------------------------------------------------------------- helpers ---*/
@@ -228,24 +258,68 @@ function upsertUsers() {
   }
 }
 
+function upsertRadioChannels() {
+  const stmt = db.prepare(
+    `INSERT INTO radio_channels (name, description, is_echo, sort_order)
+     VALUES (@name, @description, @is_echo, @sort_order)
+     ON CONFLICT(name) DO UPDATE SET description = excluded.description, is_echo = excluded.is_echo, updated_at = datetime('now')`
+  );
+  RADIO_CHANNELS.forEach((c, i) => stmt.run({ is_echo: 0, ...c, sort_order: i }));
+}
+
+function upsertRanks() {
+  const stmt = db.prepare(
+    `INSERT INTO ranks (abbreviation, name, tier, pay_grade, sort_order)
+     VALUES (@abbreviation, @name, @tier, @pay_grade, @sort_order)
+     ON CONFLICT(abbreviation) DO UPDATE SET
+       name = excluded.name, tier = excluded.tier, pay_grade = excluded.pay_grade,
+       sort_order = excluded.sort_order, updated_at = datetime('now')`
+  );
+  RANKS.forEach((r, i) => stmt.run({ ...r, sort_order: i }));
+}
+
 export function seed({ quiet = false } = {}) {
   const run = db.transaction(() => {
     upsertPermissions();
     upsertRoles();
+    upsertRanks();
     upsertUnits();
     upsertBadges();
     upsertAwards();
     upsertUsers();
+    upsertRadioChannels();
   });
   run();
 
   if (!quiet) {
     const c = (t) => db.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n;
     console.log('Seed complete:');
-    console.log(`  permissions ${c('permissions')}  roles ${c('roles')}  units ${c('units')}`);
-    console.log(`  badges ${c('badges')}  awards ${c('awards')}  users ${c('users')}`);
+    console.log(`  permissions ${c('permissions')}  roles ${c('roles')}  ranks ${c('ranks')}  units ${c('units')}`);
+    console.log(`  badges ${c('badges')}  awards ${c('awards')}  users ${c('users')}  radio channels ${c('radio_channels')}`);
     console.log('\n  Admin login → jdavis / Admin!2345');
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) seed();
+/**
+ * Re-syncs only permissions/roles/ranks from source — never touches users,
+ * units, badges, awards or radio channels. Safe to re-run against a live
+ * database that already has real (non-demo) personnel data in it.
+ */
+export function syncCatalog({ quiet = false } = {}) {
+  const run = db.transaction(() => {
+    upsertPermissions();
+    upsertRoles();
+    upsertRanks();
+  });
+  run();
+
+  if (!quiet) {
+    const c = (t) => db.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n;
+    console.log(`Synced: permissions ${c('permissions')}  roles ${c('roles')}  ranks ${c('ranks')}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes('--catalog-only')) syncCatalog();
+  else seed();
+}

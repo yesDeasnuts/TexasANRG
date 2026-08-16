@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
@@ -8,6 +8,10 @@ import UserProfile from './pages/UserProfile.jsx';
 import AwardsBadges from './pages/AwardsBadges.jsx';
 import { UnitsPage, UnitDetail } from './pages/Units.jsx';
 import { AuditLogs, Roles, ModulePlaceholder } from './pages/Misc.jsx';
+import CAD from './pages/CAD.jsx';
+import Radio from './pages/Radio.jsx';
+import Messages from './pages/Messages.jsx';
+import Announcements from './pages/Announcements.jsx';
 
 /** Route-level gate. Cosmetic — the API enforces the same permission again. */
 function Guard({ perms, children }) {
@@ -28,93 +32,80 @@ function Guard({ perms, children }) {
   return children;
 }
 
+/** Anyone who isn't signed in is redirected to /login, remembering where they were headed. */
+function RequireAuth({ children }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  return children;
+}
+
 export default function App() {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
 
   if (loading) {
     return <div className="login"><div className="muted">Loading…</div></div>;
   }
-  if (!user) return <Login />;
 
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
+    <Routes>
+      <Route path="/login" element={<Login />} />
 
-        <Route path="/users" element={<Guard perms={['view_personnel']}><Users /></Guard>} />
-        <Route path="/users/:id" element={<UserProfile />} />
-        <Route path="/personnel" element={<Guard perms={['view_personnel']}><Users directory /></Guard>} />
+      <Route
+        path="/*"
+        element={
+          <RequireAuth>
+            <Layout>
+              <Routes>
+                <Route path="/" element={<Dashboard />} />
 
-        <Route path="/roles" element={<Guard perms={['manage_roles']}><Roles /></Guard>} />
+                <Route path="/users" element={<Guard perms={['view_personnel']}><Users /></Guard>} />
+                <Route path="/users/:id" element={<UserProfile />} />
+                <Route path="/personnel" element={<Guard perms={['view_personnel']}><Users directory /></Guard>} />
+                <Route path="/archived" element={<Guard perms={['manage_personnel']}><Users archived /></Guard>} />
 
-        <Route path="/units" element={<Guard perms={['view_units']}><UnitsPage /></Guard>} />
-        <Route path="/units/manage" element={<Guard perms={['manage_units']}><UnitsPage manage /></Guard>} />
-        <Route path="/units/:id" element={<Guard perms={['view_units']}><UnitDetail /></Guard>} />
+                <Route path="/messages" element={<Messages />} />
+                <Route path="/messages/:id" element={<Messages />} />
 
-        <Route path="/awards-badges" element={<Navigate to="/awards-badges/badges" replace />} />
-        <Route
-          path="/awards-badges/:tab"
-          element={<Guard perms={['view_badges', 'view_awards']}><AwardsBadges /></Guard>}
-        />
+                <Route path="/roles" element={<Guard perms={['manage_roles']}><Roles /></Guard>} />
 
-        <Route path="/audit-logs" element={<Guard perms={['view_audit_logs']}><AuditLogs /></Guard>} />
+                <Route path="/units" element={<Guard perms={['view_units']}><UnitsPage /></Guard>} />
+                <Route path="/units/manage" element={<Guard perms={['manage_units']}><UnitsPage manage /></Guard>} />
+                <Route path="/units/:id" element={<Guard perms={['view_units']}><UnitDetail /></Guard>} />
 
-        <Route
-          path="/cad"
-          element={
-            <Guard perms={['view_cad']}>
-              <ModulePlaceholder
-                title="CAD / MDT"
-                description="Computer-aided dispatch and mobile data terminal."
-                points={[
-                  'Unit, rank and callsign are read from the personnel record shown above.',
-                  'Badges and awards resolve through the same API used by the personnel directory.',
-                  'Dispatch entities can reference units by ID — no duplicated unit list.',
-                ]}
-              />
-            </Guard>
-          }
-        />
-        <Route
-          path="/radio"
-          element={
-            <Guard perms={['view_radio']}>
-              <ModulePlaceholder
-                title="Radio"
-                description="Net control and channel assignment."
-                points={['Channels can be scoped per unit using the units table.']}
-              />
-            </Guard>
-          }
-        />
-        <Route
-          path="/announcements"
-          element={
-            <ModulePlaceholder
-              title="Announcements"
-              description="Command announcements and unit bulletins."
-              points={['Announcements can be targeted at a unit or a role.']}
-            />
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <Guard perms={['manage_settings']}>
-              <ModulePlaceholder
-                title="System Settings"
-                description="Platform configuration."
-                points={[
-                  'Upload limits and accepted image types are enforced server-side.',
-                  'New badge types, award categories, units and roles are added through the admin panel.',
-                ]}
-              />
-            </Guard>
-          }
-        />
+                <Route path="/awards-badges" element={<Navigate to="/awards-badges/badges" replace />} />
+                <Route
+                  path="/awards-badges/:tab"
+                  element={<Guard perms={['view_badges', 'view_awards']}><AwardsBadges /></Guard>}
+                />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Layout>
+                <Route path="/audit-logs" element={<Guard perms={['view_audit_logs']}><AuditLogs /></Guard>} />
+
+                <Route path="/cad" element={<Guard perms={['view_cad']}><CAD /></Guard>} />
+                <Route path="/radio" element={<Guard perms={['view_radio']}><Radio /></Guard>} />
+                <Route path="/announcements" element={<Announcements />} />
+                <Route
+                  path="/settings"
+                  element={
+                    <Guard perms={['manage_settings']}>
+                      <ModulePlaceholder
+                        title="System Settings"
+                        description="Platform configuration."
+                        points={[
+                          'Upload limits and accepted image types are enforced server-side.',
+                          'New badge types, award categories, units and roles are added through the admin panel.',
+                        ]}
+                      />
+                    </Guard>
+                  }
+                />
+
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Layout>
+          </RequireAuth>
+        }
+      />
+    </Routes>
   );
 }

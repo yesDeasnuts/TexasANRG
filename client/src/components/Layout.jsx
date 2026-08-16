@@ -11,7 +11,9 @@ import { Avatar } from './ui.jsx';
  */
 const NAV = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+  { to: '/messages', label: 'Messages', icon: 'chat' },
   { to: '/users', label: 'Users', icon: 'users', perms: ['view_personnel'] },
+  { to: '/archived', label: 'Archived', icon: 'archive', perms: ['manage_personnel'] },
   { to: '/roles', label: 'Roles & Permissions', icon: 'shield', perms: ['manage_roles'] },
   {
     label: 'Units', icon: 'units', perms: ['view_units'],
@@ -58,6 +60,8 @@ export default function Layout({ children }) {
     e.preventDefault();
     if (search.trim()) navigate(`/users?q=${encodeURIComponent(search.trim())}`);
   };
+
+  const goToOwnProfile = () => navigate(`/users/${user.id}`);
 
   return (
     <div className="shell">
@@ -109,11 +113,13 @@ export default function Layout({ children }) {
         </nav>
 
         <div className="sidebar__footer">
-          <Avatar user={user} />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 13, fontWeight: 550 }}>{user?.rank} {user?.name}</div>
-            <div className="status"><span className="dot dot--green" /> Online</div>
-          </div>
+          <button className="sidebar__profile" onClick={goToOwnProfile} title="Edit your profile">
+            <Avatar user={user} />
+            <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+              <div style={{ fontSize: 13, fontWeight: 550 }}>{user?.rank} {user?.name}</div>
+              <div className="status"><span className="dot dot--green" /> Online</div>
+            </div>
+          </button>
           <button className="btn btn--icon" onClick={logout} title="Sign out" aria-label="Sign out">
             {Icon.logout({})}
           </button>
@@ -131,13 +137,13 @@ export default function Layout({ children }) {
             <input className="input" placeholder="Search users…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </form>
           <button className="btn btn--icon" aria-label="Notifications">{Icon.bell({})}</button>
-          <div className="hstack">
+          <button className="topbar__profile" onClick={goToOwnProfile} title="Edit your profile">
             <Avatar user={user} />
-            <div style={{ lineHeight: 1.25 }}>
+            <div style={{ lineHeight: 1.25, textAlign: 'left' }}>
               <div style={{ fontSize: 13, fontWeight: 550 }}>{user?.rank} {user?.name}</div>
               <div className="faint">{user?.role_name || 'User'}</div>
             </div>
-          </div>
+          </button>
         </header>
 
         <main className="content">{children}</main>

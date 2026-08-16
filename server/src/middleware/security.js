@@ -39,15 +39,19 @@ export function securityHeaders(_req, res, next) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  // microphone=(self) is required for the radio's push-to-talk (getUserMedia);
+  // camera/geolocation stay disabled — nothing in the app uses them.
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
   res.setHeader(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://*.googleusercontent.com",
       "style-src 'self' 'unsafe-inline'", // React inline style props
-      "script-src 'self'",
-      "connect-src 'self'",
+      "font-src 'self'", // Archivo is self-hosted from /fonts — no external font CDN
+      "script-src 'self' https://accounts.google.com/gsi/client",
+      "connect-src 'self' https://accounts.google.com wss: ws:",
+      "frame-src https://accounts.google.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

@@ -13,8 +13,14 @@ import badgeRoutes from './routes/badges.js';
 import awardRoutes from './routes/awards.js';
 import assignmentRoutes from './routes/assignments.js';
 import adminRoutes from './routes/admin.js';
+import cadRoutes from './routes/cad.js';
+import radioRoutes from './routes/radio.js';
+import messageRoutes from './routes/messages.js';
+import rankRoutes from './routes/ranks.js';
+import announcementRoutes from './routes/announcements.js';
 import { uploadLimits } from './lib/upload.js';
 import { assertProductionConfig, securityHeaders, rateLimit } from './middleware/security.js';
+import { initRealtime } from './lib/realtime.js';
 
 assertProductionConfig();
 
@@ -42,12 +48,14 @@ app.get('/api/health', (_req, res) =>
   res.json({ ok: true, service: 'texasarng', uploadLimits })
 );
 
-// Brute-force protection on the only unauthenticated write endpoint.
-app.use('/api/auth/login', rateLimit({
+// Brute-force protection on the unauthenticated write endpoints.
+const authRateLimit = rateLimit({
   windowMs: 15 * 60_000,
   max: Number(process.env.LOGIN_RATE_LIMIT || 20),
   message: 'Too many sign-in attempts. Try again in a few minutes.',
-}));
+});
+app.use('/api/auth/login', authRateLimit);
+app.use('/api/auth/google', authRateLimit);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -56,6 +64,11 @@ app.use('/api/badges', badgeRoutes);
 app.use('/api/awards', awardRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/cad', cadRoutes);
+app.use('/api/radio', radioRoutes);
+app.use('/api/messages', messageRoutes);
+app.use('/api/ranks', rankRoutes);
+app.use('/api/announcements', announcementRoutes);
 
 // Serve the built SPA in production.
 const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');
@@ -80,6 +93,7 @@ const HOST = process.env.HOST || '0.0.0.0'; // containers must bind all interfac
 const server = app.listen(PORT, HOST, () =>
   console.log(`TexasARNG API listening on http://${HOST}:${PORT} (${process.env.NODE_ENV || 'development'})`)
 );
+initRealtime(server);
 
 // Platforms send SIGTERM on deploy; finish in-flight requests and close the DB
 // cleanly so SQLite's WAL is checkpointed rather than left for recovery.

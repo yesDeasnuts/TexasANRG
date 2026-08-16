@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { Modal, SearchBox, SearchSelect, useToast, Empty, Person } from '../components/ui.jsx';
+import { Modal, SearchBox, SearchSelect, RankSelect, useToast, Empty, Person } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
 
 /**
  * Users (admin management) and Personnel (directory) share this component —
- * `directory` mode simply drops the admin-only controls.
+ * `directory` mode simply drops the admin-only controls. `archived` mode
+ * shows access-removed accounts instead of the active roster (admin-only,
+ * enforced server-side by GET /users?archived=1 requiring manage_personnel).
  */
-export default function Users({ directory = false }) {
+export default function Users({ directory = false, archived = false }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -21,11 +23,12 @@ export default function Users({ directory = false }) {
   const [q, setQ] = useState(params.get('q') || '');
   const [unit, setUnit] = useState('all');
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState(null); // { x, y, user }
 
   const load = useCallback(async () => {
     try {
       const [{ users }, u] = await Promise.all([
-        api.get('/users' + qs({ q, unit, limit: 500 })),
+        api.get('/users' + qs({ q, unit, limit: 500, archived: archived ? 1 : undefined })),
         can('view_units') ? api.get('/units') : Promise.resolve({ units: [] }),
       ]);
       setUsers(users);
@@ -37,20 +40,36 @@ export default function Users({ directory = false }) {
   useEffect(() => { const t = setTimeout(load, 180); return () => clearTimeout(t); }, [load]);
   useEffect(() => { const n = new URLSearchParams(params); q ? n.set('q', q) : n.delete('q'); setParams(n, { replace: true }); }, [q]); // eslint-disable-line
 
+  const openMenu = (e, u) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, user: u });
+  };
+
+  const setAccess = async (u, active) => {
+    setMenu(null);
+    try {
+      await api.patch(`/users/${u.id}`, { active });
+      toast.success(active ? 'Access restored' : 'Access removed', u.name);
+      load();
+    } catch (e) { toast.error('Could not update access', e.message); }
+  };
+
   return (
     <>
       <section className="card">
         <div className="card__head">
           <div>
-            <h2>{directory ? 'Personnel Directory' : 'Users'}</h2>
+            <h2>{archived ? 'Archived Personnel' : directory ? 'Personnel Directory' : 'Users'}</h2>
             <p>
-              {directory
+              {archived
+                ? 'Accounts with access removed. Restore access to bring them back to the roster.'
+                : directory
                 ? 'All soldiers, their unit, position and status.'
                 : 'Manage accounts, unit assignment, rank and access.'}
             </p>
           </div>
           <div className="card__spacer" />
-          {!directory && can('manage_personnel') ? (
+          {!directory && !archived && can('manage_personnel') ? (
             <button className="btn btn--primary" onClick={() => setCreating(true)}>
               {Icon.plus({ width: 15, height: 15 })} Add User
             </button>
@@ -82,7 +101,7 @@ export default function Users({ directory = false }) {
               </thead>
               <tbody>
                 {users.map((u) => (
-                  <tr key={u.id} onClick={() => navigate(`/users/${u.id}`)}>
+                  <tr key={u.id} onClick={() => navigate(`/users/${u.id}`)} onContextMenu={(e) => openMenu(e, u)}>
                     <td><Person user={u} sub={u.callsign} /></td>
                     <td>
                       {u.unit_name
@@ -95,12 +114,18 @@ export default function Users({ directory = false }) {
                     <td className="mono">{u.award_count}</td>
                     {!directory ? <td className="muted">{u.role_name || '—'}</td> : null}
                     <td style={{ textAlign: 'right' }}>
-                      <button
-                        className="btn btn--sm"
-                        onClick={(e) => { e.stopPropagation(); navigate(`/awards-badges/assignments?user=${u.id}`); }}
-                      >
-                        Awards &amp; Badges
-                      </button>
+                      {archived ? (
+                        <button className="btn btn--sm" onClick={(e) => { e.stopPropagation(); setAccess(u, 1); }}>
+                          Restore access
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn--sm"
+                          onClick={(e) => { e.stopPropagation(); navigate(`/awards-badges/assignments?user=${u.id}`); }}
+                        >
+                          Awards &amp; Badges
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -114,7 +139,62 @@ export default function Users({ directory = false }) {
       {creating ? (
         <CreateUser units={units} roles={roles} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />
       ) : null}
+
+      {menu ? (
+        <PersonContextMenu
+          menu={menu}
+          canManage={can('manage_personnel')}
+          onClose={() => setMenu(null)}
+          onView={() => { navigate(`/users/${menu.user.id}`); setMenu(null); }}
+          onMessage={() => { navigate(`/messages/${menu.user.id}`); setMenu(null); }}
+          onAssign={() => { navigate(`/awards-badges/assignments?user=${menu.user.id}`); setMenu(null); }}
+          onSetAccess={(active) => setAccess(menu.user, active)}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** Right-click menu for a directory/roster row. Fixed-positioned, closes on outside click, Escape, or scroll. */
+function PersonContextMenu({ menu, canManage, onClose, onView, onMessage, onAssign, onSetAccess }) {
+  const { can } = useAuth();
+  const ref = useRef(null);
+  const { x, y, user } = menu;
+
+  useEffect(() => {
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onClose, true);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onClose, true);
+    };
+  }, [onClose]);
+
+  const left = Math.min(x, window.innerWidth - 220);
+  const top = Math.min(y, window.innerHeight - 220);
+  const canAssign = can('assign_badges', 'assign_awards', 'assign_units');
+
+  return (
+    <div className="ctxmenu" ref={ref} style={{ left, top }}>
+      <div className="ctxmenu__header">{user.rank ? `${user.rank} ` : ''}{user.name}</div>
+      <button className="ctxmenu__item" onClick={onView}>View profile</button>
+      <button className="ctxmenu__item" onClick={onMessage}>Message</button>
+      {canAssign ? <button className="ctxmenu__item" onClick={onAssign}>Assign badge / award</button> : null}
+      {canManage ? (
+        <>
+          <div className="ctxmenu__divider" />
+          {user.active === 0 ? (
+            <button className="ctxmenu__item" onClick={() => onSetAccess(1)}>Restore access</button>
+          ) : (
+            <button className="ctxmenu__item ctxmenu__item--danger" onClick={() => onSetAccess(0)}>Remove access</button>
+          )}
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -157,7 +237,7 @@ function CreateUser({ units, roles, onClose, onSaved }) {
     >
       <div className="two-col" style={{ gap: 12 }}>
         <div className="field"><label>Full name</label><input className="input" value={form.name} onChange={set('name')} /></div>
-        <div className="field"><label>Rank</label><input className="input" value={form.rank} onChange={set('rank')} placeholder="SGT" /></div>
+        <div className="field"><label>Rank</label><RankSelect value={form.rank} onChange={set('rank')} /></div>
         <div className="field"><label>Username</label><input className="input" value={form.username} onChange={set('username')} /></div>
         <div className="field"><label>Email</label><input className="input" type="email" value={form.email} onChange={set('email')} /></div>
         <div className="field"><label>Callsign</label><input className="input" value={form.callsign} onChange={set('callsign')} /></div>

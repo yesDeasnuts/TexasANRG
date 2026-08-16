@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { Avatar, Chip, Empty, Modal, useToast, fmtDate } from '../components/ui.jsx';
+import { Avatar, Chip, Empty, Modal, RankSelect, useToast, fmtDate } from '../components/ui.jsx';
 import { Icon } from '../components/icons.jsx';
 
 export default function UserProfile() {
@@ -15,6 +15,7 @@ export default function UserProfile() {
   const [units, setUnits] = useState([]);
   const [roles, setRoles] = useState([]);
   const [editing, setEditing] = useState(false);
+  const avatarInputRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -30,6 +31,20 @@ export default function UserProfile() {
 
   const { user, badges, awards, command } = data;
   const canEdit = can('manage_personnel') || me?.id === user.id;
+
+  const uploadAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await api.upload(`/users/${user.id}/avatar`, file);
+      setData((d) => ({ ...d, user: res.user }));
+      toast.success('Profile picture updated');
+    } catch (err) {
+      toast.error('Could not upload image', err.message);
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   return (
     <div className="vstack">
@@ -50,7 +65,29 @@ export default function UserProfile() {
 
         <div className="card__body">
           <div className="profile__hero">
-            <Avatar user={user} size="avatar--lg" />
+            <div className="profile__avatar-wrap">
+              <Avatar user={user} size="avatar--lg" />
+              {canEdit ? (
+                <>
+                  <button
+                    type="button"
+                    className="profile__avatar-edit"
+                    onClick={() => avatarInputRef.current?.click()}
+                    aria-label="Change profile picture"
+                    title="Change profile picture"
+                  >
+                    {Icon.upload({ width: 13, height: 13 })}
+                  </button>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg"
+                    style={{ display: 'none' }}
+                    onChange={uploadAvatar}
+                  />
+                </>
+              ) : null}
+            </div>
             <div>
               <div style={{ fontSize: 20, fontWeight: 650 }}>{user.rank} {user.name}</div>
               <div className="muted">{user.position || 'No position assigned'}</div>
@@ -207,7 +244,7 @@ function EditUser({ user, units, roles, onClose, onSaved }) {
     >
       <div className="two-col" style={{ gap: 12 }}>
         <div className="field"><label>Name</label><input className="input" value={form.name} onChange={set('name')} /></div>
-        <div className="field"><label>Rank</label><input className="input" value={form.rank} onChange={set('rank')} /></div>
+        <div className="field"><label>Rank</label><RankSelect value={form.rank} onChange={set('rank')} /></div>
         <div className="field"><label>Callsign</label><input className="input" value={form.callsign} onChange={set('callsign')} /></div>
         <div className="field"><label>Position</label><input className="input" value={form.position} onChange={set('position')} /></div>
         <div className="field"><label>Email</label><input className="input" value={form.email} onChange={set('email')} /></div>

@@ -148,9 +148,8 @@ Finally set `CORS_ORIGIN=https://yourdomain.com` and redeploy.
 
 - [ ] `JWT_SECRET` is a long random value, set as a secret, not in the repo.
       The server refuses to boot in production without one.
-- [ ] **Change every seeded password.** `jdavis` / `Admin!2345` is public — it's
-      in this repo. Sign in, change it, then delete or rename the demo accounts.
-- [ ] Remove the demo credentials hint from `client/src/pages/Login.jsx`.
+- [ ] **Change the seeded admin password.** `jdavis` / `Admin!2345` is public — it's
+      in this repo. Sign in and change it (or rename the account) before anyone else can.
 - [ ] `CORS_ORIGIN` set to your domain.
 - [ ] Persistent disk mounted at `/data` and confirmed — deploy twice and check
       your data is still there.

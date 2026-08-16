@@ -27,6 +27,11 @@ export const Icon = {
   dots: (p) => (<svg {...base} {...p}><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>),
   up: (p) => (<svg {...base} {...p}><path d="m18 15-6-6-6 6"/></svg>),
   down: (p) => (<svg {...base} {...p}><path d="m6 9 6 6 6-6"/></svg>),
+  chat: (p) => (<svg {...base} {...p}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>),
+  close: (p) => (<svg {...base} {...p}><path d="M18 6 6 18M6 6l12 12"/></svg>),
+  mic: (p) => (<svg {...base} {...p}><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4M8 22h8"/></svg>),
+  siren: (p) => (<svg {...base} {...p}><path d="M12 2a5 5 0 0 0-5 5v6h10V7a5 5 0 0 0-5-5z"/><path d="M3 21v-2a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2"/><path d="M12 2v2M5 6l1.5 1.2M19 6l-1.5 1.2"/></svg>),
+  archive: (p) => (<svg {...base} {...p}><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>),
 };
 
 /** Original Texas-flag-inspired crest used as the default brand mark. */
@@ -42,8 +47,8 @@ export function Crest({ size = 78 }) {
       <circle cx="50" cy="50" r="46" fill="url(#crestBg)" stroke="#2c4a63" strokeWidth="2" />
       <circle cx="50" cy="50" r="38" fill="none" stroke="#7dd3fc" strokeWidth="1" opacity=".45" />
       <path d="M50 26 L56 43 H74 L59.5 53.5 L65 71 L50 60.5 L35 71 L40.5 53.5 L26 43 H44 Z"
-            fill="#e6edf3" opacity=".92" />
-      <path d="M50 26 L56 43 H74 L59.5 53.5 L65 71 L50 60.5 Z" fill="#cbd5e1" opacity=".55" />
+            fill="#facc15" opacity=".92" />
+      <path d="M50 26 L56 43 H74 L59.5 53.5 L65 71 L50 60.5 Z" fill="#eab308" opacity=".55" />
     </svg>
   );
 }

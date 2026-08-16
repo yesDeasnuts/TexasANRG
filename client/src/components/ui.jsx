@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api.js';
 
 /* ------------------------------------------------------------------ toast --*/
 
@@ -229,6 +230,31 @@ export function SearchBox({ value, onChange, placeholder = 'Search…' }) {
       <span className="searchbox__icon" aria-hidden>⌕</span>
       <input className="input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
+  );
+}
+
+const RANK_TIER_LABELS = { enlisted: 'Enlisted', warrant: 'Warrant Officer', officer: 'Officer' };
+
+/** Real Army rank structure (E1–O8), grouped by tier. Stores the abbreviation, same as before. */
+export function RankSelect({ value, onChange, className = 'select', id }) {
+  const [ranks, setRanks] = useState([]);
+  useEffect(() => { api.get('/ranks').then((res) => setRanks(res.ranks)).catch(() => {}); }, []);
+
+  return (
+    <select id={id} className={className} value={value || ''} onChange={onChange}>
+      <option value="">No rank</option>
+      {Object.entries(RANK_TIER_LABELS).map(([tier, label]) => {
+        const items = ranks.filter((r) => r.tier === tier);
+        if (!items.length) return null;
+        return (
+          <optgroup label={label} key={tier}>
+            {items.map((r) => (
+              <option key={r.id} value={r.abbreviation}>{r.abbreviation} — {r.name}{r.pay_grade ? ` (${r.pay_grade})` : ''}</option>
+            ))}
+          </optgroup>
+        );
+      })}
+    </select>
   );
 }
 

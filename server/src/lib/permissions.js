@@ -32,11 +32,35 @@ export const PERMISSIONS = [
   { key: 'view_audit_logs',   category: 'System',     description: 'View the administrative audit log' },
   { key: 'manage_settings',   category: 'System',     description: 'Change system settings' },
   { key: 'view_cad',          category: 'Operations', description: 'Access CAD / MDT' },
+  { key: 'manage_cad',        category: 'Operations', description: 'Create, assign and close CAD calls' },
   { key: 'view_radio',        category: 'Operations', description: 'Access the radio panel' },
   { key: 'manage_announcements', category: 'System',  description: 'Post and edit announcements' },
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
+
+// Shared bundles, reused as-is by the rank-band roles below so every tier
+// that's supposed to match an existing role's access actually stays in sync
+// with it (edit the bundle once, every role built from it updates together).
+const MEMBER_PERMS = ['view_units', 'view_badges', 'view_awards', 'view_personnel', 'view_cad', 'view_radio'];
+const NCO_PERMS = [
+  'view_units', 'assign_units',
+  'view_badges', 'view_awards', 'view_user_awards',
+  'view_personnel', 'manage_personnel',
+  'view_cad', 'manage_cad', 'view_radio',
+];
+const OFFICER_PERMS = [
+  'view_units', 'assign_units',
+  'view_badges', 'assign_badges',
+  'view_awards', 'assign_awards',
+  'view_user_awards', 'remove_user_awards',
+  'view_personnel', 'manage_personnel',
+  'view_audit_logs', 'view_cad', 'manage_cad', 'view_radio',
+];
+// Field-grade tier: everything Officer gets, plus role and system-settings
+// management — but NOT the full admin bundle (still no manage_announcements,
+// manage_badges/awards/units catalogue editing, etc.).
+const OFFICER_PLUS_PERMS = [...OFFICER_PERMS, 'manage_roles', 'manage_settings'];
 
 export const ROLE_TEMPLATES = [
   {
@@ -49,30 +73,68 @@ export const ROLE_TEMPLATES = [
     name: 'Officer',
     description: 'Can assign badges, awards and units but cannot edit the catalogues.',
     is_system: true,
-    permissions: [
-      'view_units', 'assign_units',
-      'view_badges', 'assign_badges',
-      'view_awards', 'assign_awards',
-      'view_user_awards', 'remove_user_awards',
-      'view_personnel', 'manage_personnel',
-      'view_audit_logs', 'view_cad', 'view_radio',
-    ],
+    permissions: OFFICER_PERMS,
   },
   {
     name: 'Personnel NCO',
     description: 'Maintains personnel records and unit assignments.',
     is_system: true,
-    permissions: [
-      'view_units', 'assign_units',
-      'view_badges', 'view_awards', 'view_user_awards',
-      'view_personnel', 'manage_personnel',
-      'view_cad', 'view_radio',
-    ],
+    permissions: NCO_PERMS,
   },
   {
     name: 'Member',
     description: 'Standard soldier account. Read-only access to public rosters.',
     is_system: true,
-    permissions: ['view_units', 'view_badges', 'view_awards', 'view_personnel', 'view_cad', 'view_radio'],
+    permissions: MEMBER_PERMS,
+  },
+
+  // --- rank-band roles ------------------------------------------------------
+  {
+    name: 'Civilian',
+    description: 'No platform access — not yet a member of the unit.',
+    is_system: true,
+    permissions: [],
+  },
+  {
+    name: 'E1–E4 (Junior Enlisted)',
+    description: 'Junior enlisted soldiers. Same access as Member.',
+    is_system: true,
+    permissions: MEMBER_PERMS,
+  },
+  {
+    name: 'E5–E9 (NCO)',
+    description: 'Noncommissioned officers. Same access as Personnel NCO.',
+    is_system: true,
+    permissions: NCO_PERMS,
+  },
+  {
+    name: 'CW1–CW5 (Warrant Officer)',
+    description: 'Warrant officers. Same access as Officer.',
+    is_system: true,
+    permissions: OFFICER_PERMS,
+  },
+  {
+    name: 'O1–O4 (Company Grade Officer)',
+    description: 'Company grade officers. Same access as Officer.',
+    is_system: true,
+    permissions: OFFICER_PERMS,
+  },
+  {
+    name: 'O5–O6 (Field Grade Officer)',
+    description: 'Field grade officers — Officer access plus role and system-settings management.',
+    is_system: true,
+    permissions: OFFICER_PLUS_PERMS,
+  },
+  {
+    name: 'E9B (Command Senior Enlisted)',
+    description: 'Command Sergeant Major / senior enlisted advisor. Full administrator access.',
+    is_system: true,
+    permissions: '*',
+  },
+  {
+    name: 'O7–O8 (General Officer)',
+    description: 'General officers. Full administrator access.',
+    is_system: true,
+    permissions: '*',
   },
 ];

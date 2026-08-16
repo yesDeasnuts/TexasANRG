@@ -43,6 +43,23 @@ CREATE TABLE IF NOT EXISTS units (
   updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- --------------------------------------------------------------- RANKS ----
+-- A reference catalogue, not a join table — users.rank stores the
+-- abbreviation directly (unchanged column/format), this just controls what
+-- valid values look like instead of leaving rank freeform text.
+
+CREATE TABLE IF NOT EXISTS ranks (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  abbreviation TEXT NOT NULL UNIQUE,
+  name         TEXT NOT NULL,
+  tier         TEXT NOT NULL DEFAULT 'enlisted', -- enlisted | warrant | officer
+  pay_grade    TEXT NOT NULL DEFAULT '',          -- E1..E9, W1..W5, O1..O8
+  active       INTEGER NOT NULL DEFAULT 1,
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- --------------------------------------------------------------- USERS ----
 
 CREATE TABLE IF NOT EXISTS users (
@@ -161,3 +178,77 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_logs(target_user_id);
+
+-- --------------------------------------------------------- DIRECT MESSAGES ---
+
+CREATE TABLE IF NOT EXISTS direct_messages (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content      TEXT NOT NULL,
+  read_at      TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_dm_sender ON direct_messages(sender_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_dm_recipient ON direct_messages(recipient_id, read_at);
+
+-- ---------------------------------------------------------------- RADIO ---
+
+CREATE TABLE IF NOT EXISTS radio_channels (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  active      INTEGER NOT NULL DEFAULT 1,
+  is_echo     INTEGER NOT NULL DEFAULT 0, -- solo mic-check channel: loops your own audio back, no peers
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ------------------------------------------------------------------ CAD ---
+-- Sonoran-style dispatch: an active-calls board plus the unit status board
+-- that lives on the users table itself (cad_status / cad_status_at, added by
+-- the guarded migration in db.js).
+
+CREATE TABLE IF NOT EXISTS cad_calls (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  number      TEXT NOT NULL UNIQUE,
+  type        TEXT NOT NULL DEFAULT '',
+  location    TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  priority    TEXT NOT NULL DEFAULT '3',    -- 1 (highest) .. 4 (lowest)
+  status      TEXT NOT NULL DEFAULT 'open', -- open | assigned | closed
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_at   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_cad_calls_status ON cad_calls(status);
+
+CREATE TABLE IF NOT EXISTS cad_call_units (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  call_id     INTEGER NOT NULL REFERENCES cad_calls(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (call_id, user_id)
+);
+
+-- ------------------------------------------------------------ ANNOUNCEMENTS ---
+-- Command bulletins. Posting is gated by manage_announcements (Administrator
+-- only, out of the box) — everyone signed in can read the feed.
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  unit_id     INTEGER REFERENCES units(id) ON DELETE SET NULL, -- NULL = all units
+  pinned      INTEGER NOT NULL DEFAULT 0,
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_announcements_active ON announcements(active, pinned, created_at);

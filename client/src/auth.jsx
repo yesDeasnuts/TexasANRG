@@ -34,13 +34,20 @@ export function AuthProvider({ children }) {
     return res.user;
   };
 
+  const loginWithGoogle = async (credential) => {
+    const res = await api.post('/auth/google', { credential });
+    setToken(res.token);
+    setUser(res.user);
+    return res.user;
+  };
+
   const logout = () => { setToken(null); setUser(null); };
 
   /** Mirrors the server-side check. Used only to hide UI — never for security. */
   const can = useCallback((...keys) => keys.some((k) => user?.permissions?.includes(k)), [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, can, refresh, setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, logout, can, refresh, setUser }}>
       {children}
     </AuthContext.Provider>
   );

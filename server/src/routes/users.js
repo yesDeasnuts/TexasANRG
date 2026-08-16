@@ -50,8 +50,17 @@ export function getUserAwards(userId) {
 /* --------------------------------------------------------------- listing ---*/
 
 router.get('/', requirePermission('view_personnel'), (req, res) => {
-  const { q = '', unit = 'all', status = 'all', limit = 200 } = req.query;
-  const clauses = [];
+  const { q = '', unit = 'all', status = 'all', archived = '0', limit = 200 } = req.query;
+
+  // The archive (access-removed accounts) is admin territory — everyone with
+  // view_personnel can list the normal roster, but only manage_personnel can
+  // see who's been archived.
+  const wantsArchived = archived === '1';
+  if (wantsArchived && !hasPermission(req.user, 'manage_personnel')) {
+    return res.status(403).json({ error: 'You do not have permission to view archived personnel' });
+  }
+
+  const clauses = [wantsArchived ? 'u.active = 0' : 'u.active = 1'];
   const params = [];
 
   if (q) {
